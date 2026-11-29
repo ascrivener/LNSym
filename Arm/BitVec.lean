@@ -1104,29 +1104,29 @@ theorem eq_zero_iff_neq_one {a : BitVec 1} : a ≠ 1#1 ↔ a = 0#1 := by bv_omeg
 Bitvector pattern component syntax category, originally written by
 Leonardo de Moura.
 -/
-declare_syntax_cat bvpat_comp
-syntax num : bvpat_comp
-syntax ident ":" num : bvpat_comp
+declare_syntax_cat lnsym_bvpat_comp
+syntax num : lnsym_bvpat_comp
+syntax ident ":" num : lnsym_bvpat_comp
 
 /--
 Bitvector pattern syntax category.
 Example: [sf:1,0011010000,Rm:5,000000,Rn:5,Rd:5]
 -/
-declare_syntax_cat bvpat
-syntax "[" bvpat_comp,* "]" : bvpat
+declare_syntax_cat lnsym_bvpat
+syntax "[" lnsym_bvpat_comp,* "]" : lnsym_bvpat
 
 open Lean
 
-abbrev BVPatComp := TSyntax `bvpat_comp
-abbrev BVPat := TSyntax `bvpat
+abbrev BVPatComp := TSyntax `lnsym_bvpat_comp
+abbrev BVPat := TSyntax `lnsym_bvpat
 
 /-- Return the number of bits in a bit-vector component pattern. -/
 def BVPatComp.length (c : BVPatComp) : Nat := Id.run do
   match c with
-  | `(bvpat_comp| $n:num) =>
+  | `(lnsym_bvpat_comp| $n:num) =>
     let some str := n.raw.isLit? `num | pure 0
     return str.length
-  | `(bvpat_comp| $_:ident : $n:num) =>
+  | `(lnsym_bvpat_comp| $_:ident : $n:num) =>
     return n.raw.toNat
   | _ =>
     return 0
@@ -1137,7 +1137,7 @@ denoting it.
 -/
 def BVPatComp.toBVLit? (c : BVPatComp) : MacroM (Option Term) := do
   match c with
-  | `(bvpat_comp| $n:num) =>
+  | `(lnsym_bvpat_comp| $n:num) =>
     let len := c.length
     let some str := n.raw.isLit? `num | Macro.throwErrorAt c "invalid bit-vector literal"
     let bs := str.toList
@@ -1159,13 +1159,13 @@ If the pattern component is a pattern variable of the form `<id>:<size>` return
 -/
 def BVPatComp.toBVVar? (c : BVPatComp) : MacroM (Option (TSyntax `ident)) := do
   match c with
-  | `(bvpat_comp| $x:ident : $_:num) =>
+  | `(lnsym_bvpat_comp| $x:ident : $_:num) =>
     return some x
   | _ => return none
 
 def BVPat.getComponents (p : BVPat) : Array BVPatComp :=
   match p with
-  | `(bvpat| [$comp,*]) => comp.getElems.reverse
+  | `(lnsym_bvpat| [$comp,*]) => comp.getElems.reverse
   | _ => #[]
 
 /--
@@ -1214,14 +1214,14 @@ def declBVPatVars (var : Term) (pat : BVPat) (rhs : Term) : MacroM Term := do
   return result
 
 /--
-Define the `match_bv .. with | bvpat => rhs | _ => rhs`.
+Define the `match_bv .. with | lnsym_bvpat => rhs | _ => rhs`.
 The last entry is the `else`-case since we currently do not check whether
 the patterns are exhaustive or not.
 -/
-syntax "match_bv " term "with" (atomic("| " bvpat) " => " term)* ("| " "_ " " => " term) : term
+syntax "match_bv " term "with" (atomic("| " lnsym_bvpat) " => " term)* ("| " "_ " " => " term) : term
 macro_rules
   | `(match_bv $discr:term with
-      $[ | $ps:bvpat => $rhss:term ]*
+      $[ | $ps:lnsym_bvpat => $rhss:term ]*
          | _ => $rhsElse:term) => do
   let mut result := rhsElse
   let x ← `(discr)

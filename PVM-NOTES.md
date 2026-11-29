@@ -1,0 +1,44 @@
+# Notes for the PVM-recompiler fork of LNSym (local branch `pvm-recompiler`)
+
+Not pushed anywhere: the fork's location is pending (Adam).
+
+## Changes to LNSym
+- `Arm/BitVec.lean`: syntax categories `bvpat`/`bvpat_comp` renamed to `lnsym_bvpat`/`lnsym_bvpat_comp`.
+  lean-sail (`Sail/BitVec.lean`) declares categories with the same names, so a module importing both
+  LNSym and sail-arm's generated Lean failed with "environment already contains
+  'Lean.Parser.Category.bvpat'". The rename is purely syntactic (only `match_bv` uses it).
+- `lean-toolchain`: v4.36.0 (upstream v4.35.0); LNSym's `Arm` library builds unpatched otherwise.
+
+## sail-arm and real numbers (UDIV/SDIV)
+sail-arm's integer divide (`execute_aarch64_instrs_integer_arithmetic_div`, generated
+`Armv9/Instrs64.lean` line 35851) computes `RoundTowardsZero (div_real (to_real a) (to_real b))`.
+
+- With Sail's default Lean output, `real` is `Float`:
+  `Armv9/FakeReal.lean` line 6 `abbrev real := Float`, line 36 `def to_real (x : Int) : real := Float.ofInt x`,
+  lines 30/33 `round_down`/`round_up` via `Float.floor/ceil.toInt64`. Source: Sail
+  `src/sail_lean_backend/Sail/FakeReal.lean` (Sail commit 996bda46dbda6fdf1290fa2ffb01a3eac7536746),
+  selected in `src/sail_lean_backend/sail_plugin_lean.ml` lines 339–341 unless `-lean-real-numbers` is given.
+  Consequences: (1) Float operations are opaque to the kernel, so nothing about divide is provable;
+  (2) an IEEE double has a 53-bit significand, so the quotient is wrong for large 64-bit operands.
+- Sail's flag **`-lean-real-numbers`** (sail_plugin_lean.ml lines 132–135, "enable real numbers
+  (in particular, depend on mathlib)") selects `Sail/Real.lean`: `abbrev real := ℝ`, `to_real x := x`,
+  floor/ceil via `⌊x⌋`/`⌈x⌉`. sail-arm's `arm-v9.4-a/Makefile` (`gen_lean`, commit
+  329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8) does not pass it. So this is a configuration choice of the
+  default build, not a bug in Sail; regenerating with the flag should make divide provable.
+- Sail's C backend uses exact rationals (`typedef mpq_t real`, `lib/sail.h` line 460), so the C emulator
+  is correct either way.
+
+## LNSym lemmas our proofs must not use (bv_decide / native_decide / bv_check)
+- `Arm/Insts/Common.lean`: `Aligned_AddWithCarry_64_4`, `Aligned_BitVecAdd_64_4`, `Aligned_BitVecSub_64_4`,
+  `sgt_iff_n_eq_v_and_z_eq_0_{32,64}`, `sle_iff_not_n_eq_v_and_z_eq_0_{32,64}`, `zero_iff_z_eq_one`,
+  `shift_le`, `shift_{left,right}_common_aux_*` (and native_decide examples).
+- `Arm/Memory/MemoryProofs.lean`: `Memory.read_write_bytes_different`.
+- `Arm/Memory/SeparateProofs.lean`: `mem_subset*` lemmas via `bv_check` (so `simp_mem` is unusable).
+- `Arm/State.lean`, `Arm/BVDecideEnums.lean`: private bv_decide enum helpers.
+
+## Equivalence pilot (PVMEquiv/)
+`PVMEquiv/{Rel,Inj,Ops,Add}.lean`: `ArmSailRel`, `ArmSailRel_functional`, and `add64_equiv`
+(ADD shifted register, LSL #0, 64-bit, no flags) — LNSym ≡ sail-arm's
+`decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg`. Axioms: propext,
+Classical.choice, Quot.sound. Built as a separate lake project requiring LNSym and the generated sail-arm
+Lean (`lakefile.lean.scratch` shows the scratchpad layout).
