@@ -89,6 +89,7 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
 | CLZ (32) | `clz32_equiv` | `clz32_equiv_default` |
 | RBIT (32) | `rbit32_equiv` | `rbit32_equiv_default` |
 Relation: `ArmSailRel`, `ArmSailRel_functional`; witness `rel_default_t₀`.
+Hypothesis `imms.toNat < 32` on `extr32_equiv`: valid encodings only; the recompiler never emits 32-bit EXTR with imms ≥ 32 (both models reject it: sail-arm `Error_Undefined`, LNSym `Illegal`). Approved by the parent 2026-11-29.
 32-bit forms state that `Xd` holds the zero-extended 32-bit result on both sides (`Equiv/W32.lean`: `X_read32_rel`, `X_set32_run`, `write_gpr_zr32`).
 Not yet: UDIV/SDIV (real-number issue; route (b)), loads/stores, BR (route (b)).
 
