@@ -55,3 +55,10 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
 
 ## Semantics added in this fork
 - `Arm/Insts/DPR/Data_processing_three_source.lean`: MSUB (32/64), SMULH, UMULH.
+- `Arm/Insts/DPR/Data_processing_one_source.lean`: CLZ, RBIT (32/64), via core `BitVec.clz` / `BitVec.reverse`.
+
+## Sail `-lean-real-numbers` output needs two fixes (scratchpad copy only)
+- Generated `lakefile.toml`: the mathlib `[[require]]` lacks a newline before `rev` and points at
+  `mathlib4-nightly-testing` v4.29.0; changed to `leanprover-community/mathlib4` v4.36.0.
+- Generated `Armv9/Real.lean` line 9 `open Defs` fails ("unknown namespace `Defs`"); it comes from Sail's
+  template `src/sail_lean_backend/Sail/Real.lean` line 9. Removed.

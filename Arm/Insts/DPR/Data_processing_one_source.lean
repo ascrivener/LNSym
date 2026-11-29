@@ -87,6 +87,27 @@ def exec_data_processing_rev
     let s := write_pc ((read_pc s) + 4#64) s
     s
 
+/-- CLZ (32-, 64-bit): count leading zero bits (CLZ 0 = datasize), via core `BitVec.clz`.
+    (PVM-recompiler fork.) -/
+@[state_simp_rules]
+def exec_data_processing_clz
+  (inst : Data_processing_one_source_cls) (s : ArmState) : ArmState :=
+  let datasize := 32 <<< inst.sf.toNat
+  let operand := read_gpr_zr datasize inst.Rn s
+  let s := write_gpr_zr datasize inst.Rd operand.clz s
+  let s := write_pc ((read_pc s) + 4#64) s
+  s
+
+/-- RBIT (32-, 64-bit): reverse the bits, via core `BitVec.reverse`. (PVM-recompiler fork.) -/
+@[state_simp_rules]
+def exec_data_processing_rbit
+  (inst : Data_processing_one_source_cls) (s : ArmState) : ArmState :=
+  let datasize := 32 <<< inst.sf.toNat
+  let operand := read_gpr_zr datasize inst.Rn s
+  let s := write_gpr_zr datasize inst.Rd operand.reverse s
+  let s := write_pc ((read_pc s) + 4#64) s
+  s
+
 @[state_simp_rules]
 def exec_data_processing_one_source
   (inst : Data_processing_one_source_cls) (s : ArmState) : ArmState :=
@@ -97,6 +118,8 @@ def exec_data_processing_one_source
   | 1#1, 0#1, 0b00000#5, 0b000010#6 -- REV32
   | 1#1, 0#1, 0b00000#5, 0b000011#6 -- REV - 64-bit
     => exec_data_processing_rev inst s
+  | _, 0#1, 0b00000#5, 0b000000#6 => exec_data_processing_rbit inst s -- RBIT (fork)
+  | _, 0#1, 0b00000#5, 0b000100#6 => exec_data_processing_clz inst s  -- CLZ (fork)
   | _, _, _, _ => write_err (StateError.Unimplemented s!"Unsupported {inst} encountered!") s
 
 ----------------------------------------------------------------------
