@@ -1,5 +1,13 @@
 # Notes for the PVM-recompiler fork of LNSym (ascrivener/LNSym, working branch `main`)
 
+## Trusted assumptions
+- **No alignment faults.** LNSym's load/store semantics never fault on an unaligned address: they
+  assume SCTLR_ELx.A = 0 and Normal memory, which is what Linux user space provides. The recompiler's
+  memory templates emit LDR/STR at arbitrary guest addresses, so this assumption is load-bearing. It
+  is not checked by the sail-arm differential tests (which keep accesses aligned; see the PVMDiff
+  section); the load/store hardware co-simulation is meant to exercise unaligned and page-crossing
+  accesses on real hardware.
+
 ## Changes to LNSym
 - `Arm/BitVec.lean`: syntax categories `bvpat`/`bvpat_comp` renamed to `lnsym_bvpat`/`lnsym_bvpat_comp`.
   lean-sail (`Sail/BitVec.lean`) declares categories with the same names, so a module importing both
