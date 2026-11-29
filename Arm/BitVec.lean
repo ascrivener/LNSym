@@ -15,13 +15,6 @@ namespace BitVec
 
 open BitVec
 
-attribute [local ext] BitVec
-/--
-info: BitVec.ext_iff {w : Nat} {x y : BitVec w} : x = y ↔ x.toFin = y.toFin
--/
-#guard_msgs in
-#check BitVec.ext_iff
-
 def unsigned_compare (a b : BitVec n) : Ordering :=
   if BitVec.ult a b then .lt else if a = b then .eq else .gt
 
@@ -416,8 +409,7 @@ def revflat (x : List (BitVec n)) : BitVec (n * x.length) :=
 @[ext] protected theorem extensionality_fin (idx1 idx2 : BitVec n)
     (h0 : idx1.toFin = idx2.toFin) :
     idx1 = idx2 := by
-    ext
-    exact congrArg Fin.val h0
+    rcases idx1 with ⟨a⟩; rcases idx2 with ⟨b⟩; simp_all
 
 protected theorem extensionality_fin_contrapositive
   {idx1 idx2 : BitVec n} (h0 : ¬idx1 = idx2) :
@@ -456,8 +448,8 @@ theorem fin_bitvec_le (x y : BitVec n) :
 
 @[ext] protected theorem extensionality_nat (idx1 idx2 : BitVec n)
     (h0 : idx1.toNat = idx2.toNat) :
-    idx1 = idx2 := by
-    ext; unfold BitVec.toNat at h0; assumption
+    idx1 = idx2 :=
+  BitVec.extensionality_fin idx1 idx2 (Fin.ext h0)
 
 protected theorem extensionality_nat_contrapositive
   {idx1 idx2 : BitVec n} (h0 : ¬idx1 = idx2) :
