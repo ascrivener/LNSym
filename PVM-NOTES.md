@@ -42,3 +42,16 @@ sail-arm's integer divide (`execute_aarch64_instrs_integer_arithmetic_div`, gene
 `decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg`. Axioms: propext,
 Classical.choice, Quot.sound. Built as a separate lake project requiring LNSym and the generated sail-arm
 Lean (`lakefile.lean.scratch` shows the scratchpad layout).
+
+## sail-arm Lean bug: signed `asl_Int` truncates negatives to 0
+- Proof: `PVMEquiv/AslInt.lean`, `asl_Int_neg_one_is_zero`: `(asl_Int (BitVec.allOnes 64) false).run t = .ok 0 t`
+  (Arm's SInt(-1) is -1).
+- Sail source is right (`sail-arm/arm-v9.4-a/src/builtins.sail` 132–137). Generated
+  `Armv9/Builtins.lean` 177–185 types the `if` from its first branch (`pure (BitVec.toNat x) : SailM Nat`);
+  the else-branch `pure (BitVec.toInt x)` is accepted via lean-sail's global truncating coercion
+  `instance : CoeT Int x Nat where coe := x.toNat` (lean-sail `Sail/Sail.lean` 73–74, v10 = e4745c8).
+- ~476 `asl_Int` call sites; affects SMULH (`execute_..._mul_widening_64_128hi`), SDIV, signed SIMD ops.
+- Policy: every added instruction is also differentially tested against sail-arm's C emulator (no such coercion).
+
+## Semantics added in this fork
+- `Arm/Insts/DPR/Data_processing_three_source.lean`: MSUB (32/64), SMULH, UMULH.
