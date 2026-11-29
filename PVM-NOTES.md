@@ -120,3 +120,5 @@ verify). The fork's CI therefore builds `Arm`, `lnsym` and `PVMEquiv` only.
   process 11.1 GB, on 15 GB; fits a 16 GB runner).
 - `Equiv/CoeAudit.lean`: `#coe_audit` lists, for each function we prove against, the reachable definitions
   that use `Int.toNat` (the form lean-sail's `CoeT Int x Nat` takes after elaboration).
+
+- **CSINC/CSINV/CSNEG** (DPR.Conditional_select): implemented per the Arm ARM (else_inv = op, else_inc = op2<0>; S=1 or op2<1>=1 stays Unimplemented). The generator now randomises op and op2<0>.
