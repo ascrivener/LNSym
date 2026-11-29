@@ -26,7 +26,9 @@ jobs:
   diff:
     name: LNSym vs sail-arm C emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # A cold build (opam switch, then Sail's C generation with no z3 cache) takes well over an
+    # hour on a hosted runner; cached runs take minutes.
+    timeout-minutes: 240
     env:
       NUM_TESTS: ${{ inputs.num_tests || '100000' }}
     steps:
@@ -60,17 +62,30 @@ jobs:
         path: PVMEquiv/.regen/opam
         key: sail-opam-${{ hashFiles('PVMEquiv/scripts/regen-sail-arm.sh') }}
 
-    - name: Cache z3 answers for Sail's C generation
+    # Restored here and saved after the build even if a later step fails (e.g. gcc), so the slow
+    # z3 work of a cold run is kept once Sail has written its cache.
+    - name: Restore z3 answers for Sail's C generation
       if: steps.emu-cache.outputs.cache-hit != 'true'
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: pvmdiff-z3/sail_smt_cache
-        key: pvmdiff-z3-${{ hashFiles('PVMDiff/harness.sail', 'PVMEquiv/scripts/regen-sail-arm.sh') }}
-        restore-keys: pvmdiff-z3-
+        key: pvmdiff-z3-${{ hashFiles('PVMDiff/harness.sail', 'PVMEquiv/scripts/regen-sail-arm.sh') }}-${{ github.run_id }}
+        restore-keys: |
+          pvmdiff-z3-${{ hashFiles('PVMDiff/harness.sail', 'PVMEquiv/scripts/regen-sail-arm.sh') }}-
+          pvmdiff-z3-
 
     - name: Build sail-arm's C emulator with harness.sail
+      id: build-emu
       if: steps.emu-cache.outputs.cache-hit != 'true'
+      timeout-minutes: 200
       run: Z3_MEMO="$PWD/pvmdiff-z3/sail_smt_cache" PVMDiff/build-c.sh pvmdiff-c
+
+    - name: Save z3 answers
+      if: always() && steps.emu-cache.outputs.cache-hit != 'true' && hashFiles('pvmdiff-z3/sail_smt_cache') != ''
+      uses: actions/cache/save@v4
+      with:
+        path: pvmdiff-z3/sail_smt_cache
+        key: pvmdiff-z3-${{ hashFiles('PVMDiff/harness.sail', 'PVMEquiv/scripts/regen-sail-arm.sh') }}-${{ github.run_id }}
 
     - name: Generate tests and LNSym results
       run: |
