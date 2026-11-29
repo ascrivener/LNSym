@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Author(s): Shilpi Goel
 -/
 
--- RET
+-- RET, BR (BR: PVM-recompiler fork)
 
 import Arm.Decode
 import Arm.State
@@ -19,8 +19,9 @@ open BitVec
 -- category are implemented.
 @[state_simp_rules]
 def exec_uncond_branch_reg (inst : Uncond_branch_reg_cls) (s : ArmState) : ArmState :=
-    -- Only RET is implemented.
-    if not (inst.opc = 0b0010#4 ∧ inst.op2 = 0b11111#5 ∧
+    -- RET and BR are implemented (BR: PVM-recompiler fork). Both branch to Xn; they differ only
+    -- in the branch-prediction hint, which this model does not represent.
+    if not ((inst.opc = 0b0010#4 ∨ inst.opc = 0b0000#4) ∧ inst.op2 = 0b11111#5 ∧
             inst.op3 = 0b000000#6 ∧ inst.op4 = 0b00000#5) then
        write_err (StateError.Unimplemented s!"Unsupported {inst} encountered!") s
     else

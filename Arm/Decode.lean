@@ -227,6 +227,8 @@ def decode_ldst_inst (i : BitVec 32) : Option ArmInst :=
     LDST (Reg_unsigned_imm {size, V, opc, imm12, Rn, Rt})
   | [size:2, 111, VR:1, 00, opc:2, 0, imm9:9, 00, Rn:5, Rt:5] =>
     LDST (Reg_unscaled_imm {size, VR, opc, imm9, Rn, Rt})
+  | [size:2, 111, V:1, 00, opc:2, 1, Rm:5, option:3, S:1, 10, Rn:5, Rt:5] =>
+    LDST (Reg_reg_offset {size, V, opc, Rm, option, S, Rn, Rt})
   | [opc:2, 101, V:1, 011, L:1, imm7:7, Rt2:5, Rn:5, Rt:5] =>
     LDST (Reg_pair_pre_indexed {opc, V, L, imm7, Rt2, Rn, Rt})
   | [opc:2, 101, V:1, 001, L:1, imm7:7, Rt2:5, Rn:5, Rt:5] =>
@@ -271,11 +273,16 @@ def LDST.mayModifiedRegs (i : BitVec 32) : Except Format (List RegType) :=
     match arm_inst with
     | LDST (Reg_imm_post_indexed x) =>
       -- Writeback: `x.Rn` is updated for both loads and stores.
-      if getLsbD x.opc 0 then .ok [dataReg x.V x.Rt, .GPR x.Rn] -- Load
+      -- Load: opc<0> = 1, or a GPR sign-extending load (opc = 1x, fork).
+      if getLsbD x.opc 0 || (x.V = 0#1 && getLsbD x.opc 1) then .ok [dataReg x.V x.Rt, .GPR x.Rn] -- Load
       else .ok [.GPR x.Rn] -- Store
     | LDST (Reg_unsigned_imm x) =>
       -- No writeback.
-      if getLsbD x.opc 0 then .ok [dataReg x.V x.Rt] -- Load
+      if getLsbD x.opc 0 || (x.V = 0#1 && getLsbD x.opc 1) then .ok [dataReg x.V x.Rt] -- Load
+      else .ok [] -- Store
+    | LDST (Reg_reg_offset x) =>
+      -- No writeback. (fork)
+      if getLsbD x.opc 0 || (x.V = 0#1 && getLsbD x.opc 1) then .ok [dataReg x.V x.Rt] -- Load
       else .ok [] -- Store
     | LDST (Reg_unscaled_imm x) =>
       -- No writeback.

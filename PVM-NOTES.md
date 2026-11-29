@@ -56,6 +56,15 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
 ## Semantics added in this fork
 - `Arm/Insts/DPR/Data_processing_three_source.lean`: MSUB (32/64), SMULH, UMULH.
 - `Arm/Insts/DPR/Data_processing_one_source.lean`: CLZ, RBIT (32/64), via core `BitVec.clz` / `BitVec.reverse`.
+- `Arm/Insts/DPR/Data_processing_two_source.lean`: UDIV, SDIV (32/64), via core `BitVec.udiv` / `BitVec.sdiv`
+  (x / 0 = 0; round toward zero; INT_MIN / -1 = INT_MIN — checked by `decide`).
+- `Arm/Insts/BR/Uncond_branch_reg.lean`: BR Xn (alongside RET).
+- `Arm/Insts/LDST/Reg_imm.lean`: LDRH/STRH and LDRSB/LDRSH/LDRSW (unsigned-offset and post-indexed forms),
+  via a separate `reg_imm_signed_load` so the existing paths are unchanged.
+- New class `LDSTInst.Reg_reg_offset` (`Arm/Decode/LDST.lean`, decoder in `Arm/Decode.lean`,
+  exec `Arm/Insts/LDST/Reg_reg_offset.lean`): GPR, option = 011 (LSL/UXTX), S ∈ {0,1}, all sizes,
+  stores, zero-extending and sign-extending loads. Other extend options report Unimplemented.
+- `Arm/Decode.lean` `mayModifiedRegs`: GPR sign-extending loads (opc = 1x) now count as loads.
 
 ## Sail `-lean-real-numbers` output needs two fixes (scratchpad copy only)
 - Generated `lakefile.toml`: the mathlib `[[require]]` lacks a newline before `rev` and points at
