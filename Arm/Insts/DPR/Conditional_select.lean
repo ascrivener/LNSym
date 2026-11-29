@@ -19,15 +19,19 @@ open BitVec
 def exec_conditional_select (inst : Conditional_select_cls) (s : ArmState) : ArmState :=
     let datasize := if inst.sf = 1#1 then 64 else 32
     let (unimplemented, result) :=
-      match inst.op, inst.S, inst.op2 with
-        | 0b0#1, 0b0#1, 0b00#2 => -- CSEL
-          (false,
-            if ConditionHolds inst.cond s then
-              read_gpr_zr datasize inst.Rn s
-            else
-              read_gpr_zr datasize inst.Rm s)
-        | _, _, _ =>
-          (true, BitVec.ofNat datasize 0)
+      -- Arm ARM: S = 1 or op2<1> = 1 is UNDEFINED. Otherwise
+      -- else_inv = op, else_inc = op2<0>:
+      -- CSEL (0,00), CSINC (0,01), CSINV (1,00), CSNEG (1,01).
+      if inst.S = 0b0#1 ∧ lsb inst.op2 1 = 0b0#1 then
+        (false,
+          if ConditionHolds inst.cond s then
+            read_gpr_zr datasize inst.Rn s
+          else
+            let r := read_gpr_zr datasize inst.Rm s
+            let r := if inst.op = 0b1#1 then ~~~r else r
+            if lsb inst.op2 0 = 0b1#1 then r + 1#datasize else r)
+      else
+        (true, BitVec.ofNat datasize 0)
     -- State Updates
     if unimplemented then
       write_err
@@ -43,11 +47,11 @@ def exec_conditional_select (inst : Conditional_select_cls) (s : ArmState) : Arm
 def Conditional_select_cls.rand : Cosim.CosimM (Option (BitVec 32)) := do
   let inst : Conditional_select_cls :=
     { sf    := ← BitVec.rand 1,
-      op    := ← pure 0#1,
+      op    := ← BitVec.rand 1,
       S     := ← pure 0#1,
       Rm    := ← GPRIndex.rand,
       cond  := ← BitVec.rand 4,
-      op2   := ← pure 0b00#2,
+      op2   := ← (do pure (0b0#1 ++ (← BitVec.rand 1))),
       Rn    := ← GPRIndex.rand,
       Rd    := ← GPRIndex.rand }
   pure (some (inst.toBitVec32))
