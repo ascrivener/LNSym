@@ -110,6 +110,14 @@ Fixed on the fork, so upstream `ci.yml` runs its full suite with nothing skipped
 - `Arm.Memory.SeparateProofs` (15 of 16 certificates) and `Proofs.SHA512.SHA512_block_armv8_rules` (2):
   LRAT certificates regenerated with `bv_decide?` at v4.36 under the same file names, with the `bv_check`
   calls unchanged. These are upstream's own bv_decide proofs; no fork theorem uses bv_decide or bv_check.
+- Five dependents were hidden behind those three and only surfaced once they built. Each was confirmed
+  failing identically on unmodified upstream with the same three fixes and the toolchain bump:
+  - `Proofs.Popcount32`, `Proofs.Experiments.Abs.Abs`, `Proofs.Experiments.Max.MaxTandem`: `#guard_msgs`
+    on `#print axioms` output. Only the generated `_native.bv_decide.ax_1_N` indices moved.
+  - `Proofs.Experiments.VCGen.AddLoopVCGen`, `Proofs.Experiments.VCGen.Popcount32VCGen`: v4.36's
+    experimental `vcgen` hands back the verification conditions split differently (an unreachable PC
+    case survives; `arm_vc_final` leaves the three postcondition parts as separate goals). The closing
+    tactics were restructured per goal shape; the theorem statements are unchanged.
 
 ## PVMEquiv build (option 1, decided by Adam)
 - `PVMEquiv/scripts/regen-sail-arm.sh`: builds Sail at 996bda4 (opam, OCaml 5.2.1), generates sail-arm

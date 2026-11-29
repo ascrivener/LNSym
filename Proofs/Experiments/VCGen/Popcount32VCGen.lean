@@ -60,20 +60,21 @@ theorem popcount32_vcgen (s0 : ArmState) :
   all_goals first
     | arm_vc_step
     | (obtain ⟨rfl, _⟩ := ‹_ = s0 ∧ _›; arm_vc_final)
-  refine ⟨?_, ?_, ?_⟩
-  · -- Functional correctness
-    simp only [popcount32_spec, popcount32_spec_rec]
-    bv_decide
-  · -- Register frame condition
-    intro f hf
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hf
-    obtain ⟨h0, h1, h31, hpc⟩ := hf
-    simp only [state_simp_rules, h0, h1, h31, hpc, ne_eq, not_false_eq_true]
-  · -- Memory frame condition
-    intro n addr h_separate
-    simp only [memory_rules] at *
-    repeat simp_mem
-    rfl
+  -- v4.36: `arm_vc_final` now leaves the three parts as separate goals, with the
+  -- frame conditions' binders already introduced.
+  all_goals first
+    | -- Functional correctness
+      (simp only [popcount32_spec, popcount32_spec_rec]
+       bv_decide)
+    | -- Register frame condition
+      (rename_i f hf _ _
+       simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hf
+       obtain ⟨h0, h1, h31, hpc⟩ := hf
+       simp only [state_simp_rules, h0, h1, h31, hpc, ne_eq, not_false_eq_true])
+    | -- Memory frame condition
+      (simp only [memory_rules] at *
+       repeat simp_mem
+       rfl)
 
 /-- `popcount32_sym_meets_spec`, derived from the triple. -/
 theorem popcount32_vcgen_run (s0 sf : ArmState)
