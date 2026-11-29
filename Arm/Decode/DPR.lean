@@ -64,6 +64,26 @@ instance : ToString Conditional_select_cls where toString a := toString (repr a)
 def Conditional_select_cls.toBitVec32 (x : Conditional_select_cls) : BitVec 32 :=
   x.sf ++ x.op ++ x.S ++ x._fixed ++ x.Rm ++ x.cond ++ x.op2 ++ x.Rn ++ x.Rd
 
+-- CCMN, CCMP (register and immediate) (fork addition)
+structure Conditional_compare_cls where
+  sf     : BitVec 1                 -- [31:31]
+  op     : BitVec 1                 -- [30:30]
+  S      : BitVec 1                 -- [29:29]
+  _fixed : BitVec 8 := 0b11010010#8 -- [28:21]
+  Rm     : BitVec 5                 -- [20:16] (imm5 when imm = 1)
+  cond   : BitVec 4                 -- [15:12]
+  imm    : BitVec 1                 -- [11:11]
+  o2     : BitVec 1                 -- [10:10]
+  Rn     : BitVec 5                 --   [9:5]
+  o3     : BitVec 1                 --   [4:4]
+  nzcv   : BitVec 4                 --   [3:0]
+deriving DecidableEq, Repr
+
+instance : ToString Conditional_compare_cls where toString a := toString (repr a)
+
+def Conditional_compare_cls.toBitVec32 (x : Conditional_compare_cls) : BitVec 32 :=
+  x.sf ++ x.op ++ x.S ++ x._fixed ++ x.Rm ++ x.cond ++ x.imm ++ x.o2 ++ x.Rn ++ x.o3 ++ x.nzcv
+
 structure Data_processing_one_source_cls where
   sf      : BitVec 1                 -- [31:31]
   _fixed1 : BitVec 1 := 0b1#1        -- [30:30]
@@ -147,6 +167,8 @@ inductive DataProcRegInst where
     Logical_shifted_reg_cls → DataProcRegInst
   | Data_processing_three_source :
     Data_processing_three_source_cls → DataProcRegInst
+  | Conditional_compare :
+    Conditional_compare_cls → DataProcRegInst
 deriving DecidableEq, Repr
 
 instance : ToString DataProcRegInst where toString a := toString (repr a)

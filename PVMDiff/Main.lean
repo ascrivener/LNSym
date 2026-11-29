@@ -64,9 +64,10 @@ def randLdst : IO (BitVec 32 × Nat × Option (Nat × Nat)) := do
     pure (inst, rn, some (rm, off))
 
 /-- A branch template. Upstream's `BR.rand` only generates hints, so the branches LNSym implements
-    are drawn here: B, BL, B.cond (with random NZCV), CBZ/CBNZ (W and X), BR and RET. -/
+    are drawn here: B, BL, B.cond (with random NZCV), CBZ/CBNZ (W and X), TBZ/TBNZ (W and X
+    forms, any bit), BR and RET. -/
 def randBranch : IO (BitVec 32) := do
-  match ← IO.rand 0 3 with
+  match ← IO.rand 0 4 with
   | 0 =>  -- op | 00101 | imm26
     pure (BitVec.ofNat 1 (← IO.rand 0 1) ++ 0b00101#5 ++ BitVec.ofNat 26 (← IO.rand 0 (2 ^ 26 - 1)))
   | 1 =>  -- 0101010 | 0 | imm19 | 0 | cond
@@ -75,6 +76,10 @@ def randBranch : IO (BitVec 32) := do
   | 2 =>  -- sf | 011010 | op | imm19 | Rt
     pure (BitVec.ofNat 1 (← IO.rand 0 1) ++ 0b011010#6 ++ BitVec.ofNat 1 (← IO.rand 0 1) ++
       BitVec.ofNat 19 (← IO.rand 0 (2 ^ 19 - 1)) ++ BitVec.ofNat 5 (← IO.rand 0 31))
+  | 3 =>  -- b5 | 011011 | op | b40 | imm14 | Rt   (TBZ op = 0, TBNZ op = 1)
+    pure (BitVec.ofNat 1 (← IO.rand 0 1) ++ 0b011011#6 ++ BitVec.ofNat 1 (← IO.rand 0 1) ++
+      BitVec.ofNat 5 (← IO.rand 0 31) ++ BitVec.ofNat 14 (← IO.rand 0 (2 ^ 14 - 1)) ++
+      BitVec.ofNat 5 (← IO.rand 0 31))
   | _ =>  -- 1101011 | opc (BR 0000, RET 0010) | 11111 | 000000 | Rn | 00000
     let opc : BitVec 4 := if (← IO.rand 0 1) == 0 then 0b0000#4 else 0b0010#4
     pure (0b1101011#7 ++ opc ++ 0b11111#5 ++ 0#6 ++ BitVec.ofNat 5 (← IO.rand 0 31) ++ 0#5)

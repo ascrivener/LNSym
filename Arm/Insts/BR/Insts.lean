@@ -8,6 +8,7 @@ import Arm.Insts.BR.Uncond_branch_imm
 import Arm.Insts.BR.Uncond_branch_reg
 import Arm.Insts.BR.Cond_branch_imm
 import Arm.Insts.BR.Hints
+import Arm.Insts.BR.Test_branch
 import Arm.Insts.CosimM
 
 /-- List of functions to generate random instructions of the

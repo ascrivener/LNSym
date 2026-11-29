@@ -6,3 +6,4 @@ import PVMLemmas.Step
 import PVMLemmas.Memory
 import PVMLemmas.Flags
 import PVMLemmas.Extend
+import PVMLemmas.TestCompare
