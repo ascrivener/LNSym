@@ -145,4 +145,11 @@ partial def Data_processing_one_source_cls.rev_all.rand : Cosim.CosimM (Option (
 def Data_processing_one_source_cls.rand : Cosim.CosimM (Option (BitVec 32)) :=
   Data_processing_one_source_cls.rev_all.rand
 
+/-- CLZ / RBIT (32-, 64-bit). (fork) -/
+def Data_processing_one_source_cls.clz_rbit.rand (opcode : BitVec 6) : Cosim.CosimM (Option (BitVec 32)) := do
+  let inst : Data_processing_one_source_cls :=
+    { sf := ← BitVec.rand 1, S := 0b0#1, opcode2 := 0b00000#5, opcode := opcode,
+      Rn := ← GPRIndex.rand, Rd := ← GPRIndex.rand }
+  pure (some inst.toBitVec32)
+
 end DPR

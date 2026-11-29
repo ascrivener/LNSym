@@ -76,7 +76,9 @@ def Data_processing_two_source_cls.rand : List (Cosim.CosimM (Option (BitVec 32)
   [ Data_processing_two_source_cls.shift.rand 0b001000#6,
     Data_processing_two_source_cls.shift.rand 0b001001#6,
     Data_processing_two_source_cls.shift.rand 0b001010#6,
-    Data_processing_two_source_cls.shift.rand 0b001011#6
+    Data_processing_two_source_cls.shift.rand 0b001011#6,
+    Data_processing_two_source_cls.shift.rand 0b000010#6, -- UDIV (fork)
+    Data_processing_two_source_cls.shift.rand 0b000011#6  -- SDIV (fork)
   ]
 
 end DPR

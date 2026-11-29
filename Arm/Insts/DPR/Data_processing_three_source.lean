@@ -120,10 +120,23 @@ def Data_processing_three_source_cls.shift.rand
     }
   pure (some inst.toBitVec32)
 
+/-- SMULH/UMULH: the `Ra` field must be 0b11111 (should-be-one bits). (fork) -/
+def Data_processing_three_source_cls.mulh.rand
+  (op31 : BitVec 3) : Cosim.CosimM (Option (BitVec 32)) := do
+  let inst : Data_processing_three_source_cls :=
+    { sf := 1#1, op54 := 0b00#2, op31 := op31,
+      Rm := ← GPRIndex.rand, o0 := 0#1, Ra := 31#5,
+      Rn := ← GPRIndex.rand, Rd := ← GPRIndex.rand }
+  pure (some inst.toBitVec32)
+
 /-- Generate random instructions of Data_processing_three_source_cls class. -/
 def Data_processing_three_source_cls.rand : List (Cosim.CosimM (Option (BitVec 32))) :=
   [ Data_processing_three_source_cls.shift.rand 0b0#1 0b00#2 0b000#3 0b0#1, -- MADD (32-bit)
     Data_processing_three_source_cls.shift.rand 0b1#1 0b00#2 0b000#3 0b0#1, -- MADD (64-bit)
+    Data_processing_three_source_cls.shift.rand 0b0#1 0b00#2 0b000#3 0b1#1, -- MSUB (32-bit, fork)
+    Data_processing_three_source_cls.shift.rand 0b1#1 0b00#2 0b000#3 0b1#1, -- MSUB (64-bit, fork)
+    Data_processing_three_source_cls.mulh.rand 0b010#3,                      -- SMULH (fork)
+    Data_processing_three_source_cls.mulh.rand 0b110#3                       -- UMULH (fork)
   ]
 
 end DPR

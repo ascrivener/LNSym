@@ -1,6 +1,6 @@
 /-
+Copyright (c) 2026 The LNSym PVM-recompiler fork contributors.
 Released under Apache 2.0 license as described in the file LICENSE.
-PVM-recompiler fork of LNSym.
 -/
 -- LDR/STR (register offset), GPR: STRB/LDRB, STRH/LDRH, STR/LDR (W, X), LDRSB/LDRSH/LDRSW.
 -- Supported extend: option = 011 (LSL / UXTX), with S selecting a shift of `size` (or 0).

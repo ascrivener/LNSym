@@ -1,0 +1,42 @@
+name: Co-simulation on AArch64 hardware (PVM-recompiler fork)
+
+# Runs LNSym's conformance testing (Arm/Cosim.lean): each random instruction is executed both on
+# the real CPU (Arm/Insts/Cosim/armsimulate) and in LNSym's model, and the GPRs, NZCV and SIMD
+# registers are compared. Covers register-only instructions, including the fork's MSUB, SMULH,
+# UMULH, UDIV, SDIV, CLZ and RBIT. Inputs are random, half of them drawn from edge values.
+# Loads/stores and BR are not covered by this harness (it simulates one register-only instruction).
+
+on:
+  push:
+    branches: [pvm-recompiler]
+  pull_request: {}
+  workflow_dispatch:
+    inputs:
+      num_tests:
+        description: "Random tests per instruction class"
+        default: "200"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cosim:
+    name: Cosim (ubuntu-24.04-arm)
+    runs-on: ubuntu-24.04-arm
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: leanprover/lean-action@v1
+      with:
+        auto-config: false
+        use-mathlib-cache: false
+        use-github-cache: true
+
+    # Only the `Arm` library and the `lnsym` executable: some upstream test/proof modules do not
+    # build at the fork's Lean version (cached LRAT certificates; see PVM-NOTES.md).
+    - name: Build the lnsym executable
+      run: lake build lnsym
+
+    - name: Run conformance testing
+      run: lake exe lnsym --num-tests "${{ github.event.inputs.num_tests || '200' }}"
