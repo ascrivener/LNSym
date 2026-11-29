@@ -103,7 +103,13 @@ Not pursued further; UDIV/SDIV stay on the C-emulator route for now. A Mathlib-f
 ## Upstream modules that fail at Lean v4.36.0 (not caused by fork changes)
 Checked on upstream 9dbef10 with only the toolchain changed: `Tests.Tactics.CSE` (`#guard_msgs` text),
 `Arm.Memory.SeparateProofs` and `Proofs.SHA512.SHA512_block_armv8_rules` (cached LRAT certificates no longer
-verify). The fork's CI therefore builds `Arm`, `lnsym` and `PVMEquiv` only.
+verify). Each was confirmed failing on unmodified upstream with only `lean-toolchain` bumped.
+Fixed on the fork, so upstream `ci.yml` runs its full suite with nothing skipped:
+- `Tests.Tactics.CSE`: `#guard_msgs` expected text updated to v4.36's output. CSE now numbers hypotheses
+  in a different order; the goals are otherwise unchanged.
+- `Arm.Memory.SeparateProofs` (15 of 16 certificates) and `Proofs.SHA512.SHA512_block_armv8_rules` (2):
+  LRAT certificates regenerated with `bv_decide?` at v4.36 under the same file names, with the `bv_check`
+  calls unchanged. These are upstream's own bv_decide proofs; no fork theorem uses bv_decide or bv_check.
 
 ## PVMEquiv build (option 1, decided by Adam)
 - `PVMEquiv/scripts/regen-sail-arm.sh`: builds Sail at 996bda4 (opam, OCaml 5.2.1), generates sail-arm
