@@ -23,7 +23,10 @@ test picks a target address in the window. Half the time the access straddles of
 crosses a page; otherwise the address is arbitrary, so usually unaligned. The base register is
 then derived from the instruction's offset.
 
-Forms covered are the GPR forms LNSym implements:
+Half the tests use exactly the forms the recompiler's memory templates emit (`randTemplate`:
+register-offset LDR/LDRS/STR with S = 0, the templates' own registers, a zero-extended 32-bit
+index, and in-page unaligned targets, which are the native-path case). The other half cover every
+GPR form LNSym implements:
 * unsigned offset: STRB/STRH/STR, LDRB/LDRH/LDR, LDRSB/LDRSH/LDRSW;
 * post-indexed (the same forms);
 * register offset with LSL (option 011), S = 0 or 1;
@@ -75,8 +78,41 @@ def pick (xs : List α) [Inhabited α] : IO α := do pure xs[← IO.rand 0 (xs.l
 def randImm (w : Nat) (small : Nat) : IO Nat := do
   if (← IO.rand 0 1) == 0 then IO.rand 0 small else IO.rand 0 (2 ^ w - 1)
 
-/-- A random load/store and the base register's window-relative value. -/
+/-- The forms the recompiler's memory templates emit (templates/mem.rs; lean-isa `ldstReg`):
+    register offset `[Xn, Xm]`, option 011, S = 0, with
+    * size/opc: LDRB/LDRH/LDR W/LDR X (opc 01), LDRSB/LDRSH/LDRSW to X (opc 10), STRB/STRH/STR W/
+      STR X (opc 00);
+    * registers as in the templates: access `[X20, X13]` with Rt in X0–X12 or X15, permission byte
+      `LDRB W14, [X21, X14]`, slow path `LDRB W17, [X21|X20, X17]` and `STRB W15, [X20, X13]`;
+    * Xm a zero-extended 32-bit guest address (edge values included).
+    Native accesses never cross a 4 KiB page but are often unaligned, so the target is any in-page
+    offset, with extra weight on accesses that end exactly at the page boundary. -/
+def templateForms : List (Nat × Nat) :=
+  [(0,1),(1,1),(2,1),(3,1),(0,2),(1,2),(2,2),(0,0),(1,0),(2,0),(3,0)]
+
+def randTemplate : IO (BitVec 32 × Nat × Int × List (Nat × BitVec 64)) := do
+  let (size, opc, rn, rm, rt) ← match ← IO.rand 0 5 with
+    | 0 => pure (0, 1, 21, 14, 14)                       -- permission byte
+    | 1 => do let rn ← pick [20, 21]; pure (0, 1, rn, 17, 17)  -- slow path, byte load
+    | 2 => pure (0, 0, 20, 13, 15)                       -- slow path, byte store
+    | _ => do                                            -- the access
+      let (size, opc) ← pick templateForms
+      let rt ← pick [0,1,2,3,4,5,6,7,8,9,10,11,12,15]
+      pure (size, opc, 20, 13, rt)
+  let n := 2 ^ size
+  -- in-page target: anywhere not crossing the boundary, half the time ending exactly at it
+  let a ← if (← IO.rand 0 1) == 0 then pure (BOUNDARY - n)
+    else if (← IO.rand 0 1) == 0 then IO.rand 40 (BOUNDARY - n) else IO.rand BOUNDARY (88 - n)
+  -- Xm: a zero-extended 32-bit guest address
+  let xm : BitVec 64 := (← Cosim.rand_operand).setWidth 32 |>.setWidth 64
+  let inst := BitVec.ofNat 2 size ++ 0b111#3 ++ 0#1 ++ 0b00#2 ++ BitVec.ofNat 2 opc ++ 1#1 ++
+    BitVec.ofNat 5 rm ++ 0b011#3 ++ 0#1 ++ 0b10#2 ++ BitVec.ofNat 5 rn ++ BitVec.ofNat 5 rt
+  pure (inst, rn, (a : Int) - (xm.toNat : Int), [(rm, xm)])
+
+/-- A random load/store and the base register's window-relative value: half the time one of the
+    recompiler's template forms, otherwise any GPR form LNSym implements. -/
 def randInst : IO (BitVec 32 × Nat × Int × List (Nat × BitVec 64)) := do
+  if (← IO.rand 0 1) == 0 then randTemplate else
   match ← IO.rand 0 3 with
   | 0 => -- unsigned offset: size | 111 | 0 | 01 | opc | imm12 | Rn | Rt
     let (size, opc) ← pick singleForms
