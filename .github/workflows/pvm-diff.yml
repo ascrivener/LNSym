@@ -1,0 +1,94 @@
+name: Differential tests vs sail-arm's C emulator (PVM-recompiler fork)
+
+# Runs random single instructions through LNSym (PVMDiff/Main.lean, `pvmdiff gen`) and through
+# sail-arm's C emulator (PVMDiff/harness.sail, built by PVMDiff/build-c.sh at the Sail / sail-arm
+# commits pinned in PVMEquiv/scripts/regen-sail-arm.sh), and compares PC, NZCV, X0-X30 and the
+# 16-byte scratch memory. It covers what the equivalence proofs do not: UDIV/SDIV, loads/stores
+# and branches, plus every other integer DPI/DPR instruction LNSym generates.
+# scripts/pvmdiff-compare.py prints each mismatch with its encoding and full inputs, and the
+# job fails on any mismatch. The built emulator is cached, so a run without harness or pin
+# changes only builds LNSym and runs the tests. Nightly and on demand, as for pvm-equiv.
+
+on:
+  schedule:
+    - cron: "41 2 * * *"   # nightly, 02:41 UTC
+  workflow_dispatch:
+    inputs:
+      num_tests:
+        description: "Number of random tests"
+        default: "100000"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diff:
+    name: LNSym vs sail-arm C emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NUM_TESTS: ${{ inputs.num_tests || '100000' }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: leanprover/lean-action@v1
+      with:
+        auto-config: false
+        use-mathlib-cache: false
+        use-github-cache: true
+
+    - name: Build pvmdiff (LNSym side)
+      run: lake build pvmdiff
+
+    - name: Cache the built emulator
+      id: emu-cache
+      uses: actions/cache@v4
+      with:
+        path: pvmdiff-c/armv9
+        key: pvmdiff-emu-${{ hashFiles('PVMDiff/harness.sail', 'PVMDiff/build-c.sh', 'PVMEquiv/scripts/regen-sail-arm.sh') }}
+
+    - name: System packages for Sail
+      if: steps.emu-cache.outputs.cache-hit != 'true'
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq opam libgmp-dev zlib1g-dev z3 pkg-config m4
+
+    # Same key as pvm-equiv.yml: build-c.sh installs the same opam packages as regen-sail-arm.sh.
+    - name: Cache Sail (opam switch)
+      if: steps.emu-cache.outputs.cache-hit != 'true'
+      uses: actions/cache@v4
+      with:
+        path: PVMEquiv/.regen/opam
+        key: sail-opam-${{ hashFiles('PVMEquiv/scripts/regen-sail-arm.sh') }}
+
+    - name: Cache z3 answers for Sail's C generation
+      if: steps.emu-cache.outputs.cache-hit != 'true'
+      uses: actions/cache@v4
+      with:
+        path: pvmdiff-z3/sail_smt_cache
+        key: pvmdiff-z3-${{ hashFiles('PVMDiff/harness.sail', 'PVMEquiv/scripts/regen-sail-arm.sh') }}
+        restore-keys: pvmdiff-z3-
+
+    - name: Build sail-arm's C emulator with harness.sail
+      if: steps.emu-cache.outputs.cache-hit != 'true'
+      run: Z3_MEMO="$PWD/pvmdiff-z3/sail_smt_cache" PVMDiff/build-c.sh pvmdiff-c
+
+    - name: Generate tests and LNSym results
+      run: |
+        mkdir -p pvmdiff-run
+        .lake/build/bin/pvmdiff gen "$NUM_TESTS" pvmdiff-run/tests.bin pvmdiff-run/lnsym.txt
+
+    - name: Run sail-arm's C emulator
+      run: pvmdiff-c/armv9 -b 0x90000000,pvmdiff-run/tests.bin > pvmdiff-run/sail.txt
+
+    - name: Compare
+      shell: bash   # -eo pipefail, so a mismatch fails the step through `tee`
+      run: |
+        python3 scripts/pvmdiff-compare.py pvmdiff-run/lnsym.txt pvmdiff-run/sail.txt \
+          pvmdiff-run/lnsym.txt.insts | tee pvmdiff-run/compare.txt
+
+    - name: Upload test inputs and outputs on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: pvmdiff-run
+        path: pvmdiff-run/

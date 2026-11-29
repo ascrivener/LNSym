@@ -1,6 +1,12 @@
-# Notes for the PVM-recompiler fork of LNSym (local branch `pvm-recompiler`)
+# Notes for the PVM-recompiler fork of LNSym (ascrivener/LNSym, working branch `main`)
 
-Not pushed anywhere: the fork's location is pending (Adam).
+## Trusted assumptions
+- **No alignment faults.** LNSym's load/store semantics never fault on an unaligned address: they
+  assume SCTLR_ELx.A = 0 and Normal memory, which is what Linux user space provides. The recompiler's
+  memory templates emit LDR/STR at arbitrary guest addresses, so this assumption is load-bearing. It
+  is not checked by the sail-arm differential tests (which keep accesses aligned; see the PVMDiff
+  section); the load/store hardware co-simulation is meant to exercise unaligned and page-crossing
+  accesses on real hardware.
 
 ## Changes to LNSym
 - `Arm/BitVec.lean`: syntax categories `bvpat`/`bvpat_comp` renamed to `lnsym_bvpat`/`lnsym_bvpat_comp`.
@@ -91,7 +97,8 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
 Relation: `ArmSailRel`, `ArmSailRel_functional`; witness `rel_default_t₀`.
 Hypothesis `imms.toNat < 32` on `extr32_equiv`: valid encodings only; the recompiler never emits 32-bit EXTR with imms ≥ 32 (both models reject it: sail-arm `Error_Undefined`, LNSym `Illegal`). Approved by the parent 2026-11-29.
 32-bit forms state that `Xd` holds the zero-extended 32-bit result on both sides (`Equiv/W32.lean`: `X_read32_rel`, `X_set32_run`, `write_gpr_zr32`).
-Not yet: UDIV/SDIV (real-number issue; route (b)), loads/stores, BR (route (b)).
+Not yet: UDIV/SDIV (real-number issue; route (b)), loads/stores, BR (route (b)). These are covered by
+the differential tests below instead.
 
 ## sail-arm with `-lean-real-numbers` + Mathlib: V8Base fails to elaborate
 After the two template fixes, `Armv9/V8Base.lean` fails with >100 errors like
@@ -101,7 +108,7 @@ Not pursued further; UDIV/SDIV stay on the C-emulator route for now. A Mathlib-f
 (e.g. rationals, like the C backend's mpq) substituted for FakeReal would avoid it.
 
 ## Co-simulation on AArch64 hardware
-- `.github/workflows/cosim-arm64.yml` (ubuntu-24.04-arm; push to pvm-recompiler, PRs, dispatch) builds `lnsym`
+- `.github/workflows/cosim-arm64.yml` (ubuntu-24.04-arm; push to main, PRs, dispatch) builds `lnsym`
   and runs `lake exe lnsym --num-tests N` (default 200 per instruction class).
 - Fork additions: generators for MSUB (32/64), SMULH, UMULH (Ra = 31), UDIV, SDIV (32/64), CLZ, RBIT (32/64);
   `Arm/Cosim.lean` `input_regState` now draws each GPR from `edge_values` with probability 1/2.
@@ -144,3 +151,28 @@ Fixed on the fork, so upstream `ci.yml` runs its full suite with nothing skipped
   that use `Int.toNat` (the form lean-sail's `CoeT Int x Nat` takes after elaboration).
 
 - **CSINC/CSINV/CSNEG** (DPR.Conditional_select): implemented per the Arm ARM (else_inv = op, else_inc = op2<0>; S=1 or op2<1>=1 stays Unimplemented). The generator now randomises op and op2<0>.
+
+## Differential tests vs sail-arm's C emulator (PVMDiff/, route (b))
+- `PVMDiff/harness.sail`: entry point added to sail-arm's C build. It reads test vectors from a binary
+  loaded with `-b 0x90000000,tests.bin` (per test: opcode, X0–X30, NZCV, two scratch words at
+  0x80000000), runs one instruction at 0x1000 per test (`__InitSystem`, `__TopLevel`, `__CycleEnd`),
+  and prints PC, NZCV, X0–X30 and the scratch words. Memory goes through the `emulator_read_mem` /
+  `emulator_write_mem` externs.
+- `PVMDiff/build-c.sh OUT_DIR`: builds it at the Sail / sail-arm commits pinned in
+  `PVMEquiv/scripts/regen-sail-arm.sh`, sharing that script's work directory and opam switch.
+- `pvmdiff gen N tests.bin lnsym.txt` (`PVMDiff/Main.lean`): random tests from upstream's DPI/DPR/hint
+  generators (with the fork's additions, including UDIV/SDIV), plus fork templates for loads/stores
+  (unsigned-offset and register-offset, all GPR sizes, sign-extending loads) and branches (B, BL,
+  B.cond, CBZ/CBNZ, BR, RET; upstream's `BR.rand` only generates hints). Operands are edge-biased
+  (`Cosim.rand_operand`). LNSym's result for each test goes to `lnsym.txt`, with `.insts` and `.inputs`.
+- `scripts/pvmdiff-compare.py lnsym.txt sail.txt lnsym.txt.insts`: prints each mismatch with its
+  encoding, the differing fields and the full inputs; exits 1 on any mismatch.
+- `.github/workflows/pvm-diff.yml`: nightly and on demand (default 100000 tests), with the built
+  emulator cached.
+- Results (2026-11-29): 20000/20000 agree, including about 1900 taken branches.
+- Alignment: sail-arm's harness runs at EL3 with the MMU off, so data memory is Device and an
+  unaligned access faults. LNSym does not model alignment (real hardware with Normal memory, as in
+  user space, allows unaligned GPR accesses). The templates therefore keep every access aligned; the
+  first 200-test run had 8 mismatches, all unaligned register-offset accesses, before that fix.
+  **Not covered here: unaligned loads/stores.** Covering them needs page tables with Normal memory in
+  the harness, or the hardware co-simulation.

@@ -10,7 +10,7 @@ name: Co-simulation on AArch64 hardware (PVM-recompiler fork)
 
 on:
   push:
-    branches: [pvm-recompiler]
+    branches: [main]
   pull_request: {}
   workflow_dispatch:
     inputs:
