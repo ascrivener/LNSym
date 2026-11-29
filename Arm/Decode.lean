@@ -64,6 +64,8 @@ def decode_data_proc_imm (i : BitVec 32) : Option ArmInst :=
     DPI (PC_rel_addressing {op, immlo, immhi, Rd})
   | [sf:1, opc:2, 100110, N:1, immr:6, imms:6, Rn:5, Rd:5] =>
     DPI (Bitfield {sf, opc, N, immr, imms, Rn, Rd})
+  | [sf:1, op21:2, 100111, N:1, o0:1, Rm:5, imms:6, Rn:5, Rd:5] =>
+    DPI (Extract {sf, op21, N, o0, Rm, imms, Rn, Rd})
   | [sf:1, opc:2, 100101, hw:2, imm16:16, Rd:5] =>
     DPI (Move_wide_imm {sf, opc, hw, imm16, Rd})
   | _ => none

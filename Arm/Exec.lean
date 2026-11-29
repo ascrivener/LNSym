@@ -18,6 +18,8 @@ def exec_inst (ai : ArmInst) (s : ArmState) : ArmState :=
     DPI.exec_logical_imm i s
   | DPI (DataProcImmInst.Bitfield i) =>
     DPI.exec_bitfield i s
+  | DPI (DataProcImmInst.Extract i) =>
+    DPI.exec_extract i s
   | DPI (DataProcImmInst.Move_wide_imm i) =>
     DPI.exec_move_wide_imm i s
 

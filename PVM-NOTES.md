@@ -65,6 +65,8 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
   exec `Arm/Insts/LDST/Reg_reg_offset.lean`): GPR, option = 011 (LSL/UXTX), S ∈ {0,1}, all sizes,
   stores, zero-extending and sign-extending loads. Other extend options report Unimplemented.
 - `Arm/Decode.lean` `mayModifiedRegs`: GPR sign-extending loads (opc = 1x) now count as loads.
+- New class `DataProcImmInst.Extract` (`Extract_cls {sf, op21, N, o0, Rm, imms, Rn, Rd}`), exec
+  `Arm/Insts/DPI/Extract.lean`: EXTR 32/64 (and ROR immediate), with a cosim generator.
 
 ## Sail `-lean-real-numbers` output needs two fixes (scratchpad copy only)
 - Generated `lakefile.toml`: the mathlib `[[require]]` lacks a newline before `rev` and points at
