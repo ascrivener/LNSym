@@ -1,6 +1,0 @@
-import Lake
-open Lake DSL
-package «arm-sail-equiv» where
-require lnsym from "../LNSym"
-require armv9 from "../sail-arm/arm-v9.4-a/lean/armv9"
-lean_lib Equiv

@@ -102,3 +102,19 @@ Not pursued further; UDIV/SDIV stay on the C-emulator route for now. A Mathlib-f
 Checked on upstream 9dbef10 with only the toolchain changed: `Tests.Tactics.CSE` (`#guard_msgs` text),
 `Arm.Memory.SeparateProofs` and `Proofs.SHA512.SHA512_block_armv8_rules` (cached LRAT certificates no longer
 verify). The fork's CI therefore builds `Arm`, `lnsym` and `PVMEquiv` only.
+
+## PVMEquiv build (option 1, decided by Adam)
+- `PVMEquiv/scripts/regen-sail-arm.sh`: builds Sail at 996bda4 (opam, OCaml 5.2.1), generates sail-arm
+  329d500's Lean, applies the asl_Int patch (exactly one match required; idempotent), sets Lean v4.36.0.
+  The generated model is not committed (`PVMEquiv/sail-arm-lean`, gitignored).
+- asl_Int patch, exact diff (generated `Armv9/Builtins.lean`, line 180):
+  `-    then (pure (BitVec.toNat x))`
+  `+    then (pure ((BitVec.toNat x : Int)))`
+  Regression test: `Equiv/AslInt.lean` (`asl_Int_signed_neg_one`: SInt(-1) = -1).
+- `PVMEquiv/scripts/axiom-check.sh`: generates `AxiomCheck.lean` importing every module under `Equiv/`
+  and fails unless every theorem uses only propext / Classical.choice / Quot.sound.
+- `.github/workflows/pvm-equiv.yml`: nightly + workflow_dispatch; caches the opam switch and the generated
+  Lean + oleans; builds V8Base and SysregsAutogen one at a time (measured total peak 12.4 GB, largest single
+  process 11.1 GB, on 15 GB; fits a 16 GB runner).
+- `Equiv/CoeAudit.lean`: `#coe_audit` lists, for each function we prove against, the reachable definitions
+  that use `Int.toNat` (the form lean-sail's `CoeT Int x Nat` takes after elaboration).
