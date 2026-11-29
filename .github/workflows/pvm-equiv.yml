@@ -22,7 +22,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: pvm-recompiler
+        ref: main
 
     - uses: leanprover/lean-action@v1
       with:

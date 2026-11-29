@@ -8,7 +8,7 @@ import Arm
 # Differential tests: LNSym vs sail-arm's C emulator
 
 `pvmdiff gen N tests.bin lnsym.txt` draws `N` random instructions (the integer DPI, DPR and
-branch generators, plus load/store templates whose base register points into a 16-byte scratch
+hint generators, branch templates, plus load/store templates whose base register points into a 16-byte scratch
 window), random register and flag inputs, and writes:
 * `tests.bin`: the inputs, in the layout read by `harness.sail` (sail-arm's C emulator);
 * `lnsym.txt`: LNSym's result for each test, one line per test, in the harness's output format.
@@ -34,8 +34,12 @@ deriving Inhabited
 def field (x : BitVec 32) (lo len : Nat) : Nat := (x.toNat >>> lo) % (2 ^ len)
 
 /-- A load/store template: unsigned-offset or register-offset, GPR only, aligned within the
-    scratch window. The base register gets `SCRATCH`; a register offset gets 0 or 1. -/
-def randLdst : IO (BitVec 32 × Nat × Option Nat) := do
+    scratch window. The base register gets `SCRATCH`. A register offset gets 0 or 1 when it is
+    scaled (S = 1) and 0 or the access size when it is not (S = 0), so every access is aligned:
+    sail-arm's harness runs at EL3 with the MMU off, where memory is Device and an unaligned
+    access faults, while LNSym does not model alignment. Returns the encoding, Rn, and Rm with
+    the offset value to give it. -/
+def randLdst : IO (BitVec 32 × Nat × Option (Nat × Nat)) := do
   let rn ← IO.rand 0 30
   let rt ← IO.rand 0 30
   -- (size, opc) pairs LNSym supports for GPRs, stores and loads, plus sign-extending loads
@@ -52,16 +56,36 @@ def randLdst : IO (BitVec 32 × Nat × Option Nat) := do
     let rm ← IO.rand 0 30
     let rm := if rm == rn then (rn + 1) % 31 else rm
     let sbit ← IO.rand 0 1
+    let off := (← IO.rand 0 1) * (if sbit == 1 then 1 else 2 ^ size)
     -- size | 111 | V=0 | 00 | opc | 1 | Rm | option=011 (LSL) | S | 10 | Rn | Rt
     let inst : BitVec 32 := BitVec.ofNat 2 size ++ 0b111#3 ++ 0#1 ++ 0b00#2 ++ BitVec.ofNat 2 opc ++
       1#1 ++ BitVec.ofNat 5 rm ++ 0b011#3 ++ BitVec.ofNat 1 sbit ++ 0b10#2 ++ BitVec.ofNat 5 rn ++
       BitVec.ofNat 5 rt
-    pure (inst, rn, some rm)
+    pure (inst, rn, some (rm, off))
 
-def randInst (gens : Array (Cosim.CosimM (Option (BitVec 32)))) : IO (BitVec 32 × Option (Nat × Option Nat)) := do
+/-- A branch template. Upstream's `BR.rand` only generates hints, so the branches LNSym implements
+    are drawn here: B, BL, B.cond (with random NZCV), CBZ/CBNZ (W and X), BR and RET. -/
+def randBranch : IO (BitVec 32) := do
+  match ← IO.rand 0 3 with
+  | 0 =>  -- op | 00101 | imm26
+    pure (BitVec.ofNat 1 (← IO.rand 0 1) ++ 0b00101#5 ++ BitVec.ofNat 26 (← IO.rand 0 (2 ^ 26 - 1)))
+  | 1 =>  -- 0101010 | 0 | imm19 | 0 | cond
+    pure (0b0101010#7 ++ 0#1 ++ BitVec.ofNat 19 (← IO.rand 0 (2 ^ 19 - 1)) ++ 0#1 ++
+      BitVec.ofNat 4 (← IO.rand 0 15))
+  | 2 =>  -- sf | 011010 | op | imm19 | Rt
+    pure (BitVec.ofNat 1 (← IO.rand 0 1) ++ 0b011010#6 ++ BitVec.ofNat 1 (← IO.rand 0 1) ++
+      BitVec.ofNat 19 (← IO.rand 0 (2 ^ 19 - 1)) ++ BitVec.ofNat 5 (← IO.rand 0 31))
+  | _ =>  -- 1101011 | opc (BR 0000, RET 0010) | 11111 | 000000 | Rn | 00000
+    let opc : BitVec 4 := if (← IO.rand 0 1) == 0 then 0b0000#4 else 0b0010#4
+    pure (0b1101011#7 ++ opc ++ 0b11111#5 ++ 0#6 ++ BitVec.ofNat 5 (← IO.rand 0 31) ++ 0#5)
+
+def randInst (gens : Array (Cosim.CosimM (Option (BitVec 32)))) :
+    IO (BitVec 32 × Option (Nat × Option (Nat × Nat))) := do
   if (← IO.rand 0 3) == 0 then
     let (i, rn, rm) ← randLdst
     pure (i, some (rn, rm))
+  else if (← IO.rand 0 5) == 0 then
+    pure (← randBranch, none)
   else
     let rec go (k : Nat) : IO (BitVec 32) := do
       match k with
@@ -81,7 +105,7 @@ def randTest (gens : Array (Cosim.CosimM (Option (BitVec 32)))) : IO Test := do
   | some (rn, rm) =>
     gpr := gpr.set! rn SCRATCH
     match rm with
-    | some m => gpr := gpr.set! m (BitVec.ofNat 64 (← IO.rand 0 1))
+    | some (m, off) => gpr := gpr.set! m (BitVec.ofNat 64 off)
     | none => pure ()
   | none => pure ()
   pure { inst, gpr, nzcv := ← BitVec.rand 4, mem0 := ← BitVec.rand 64, mem1 := ← BitVec.rand 64 }
