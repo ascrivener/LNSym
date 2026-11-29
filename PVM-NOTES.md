@@ -81,10 +81,11 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
 | MSUB (64) | `msub64_equiv` | `msub64_equiv_default` |
 | UMULH | `umulh_equiv` | `umulh_equiv_default` |
 | SMULH | `smulh_equiv` (needs the asl_Int patch) | `smulh_equiv_default` |
+| EXTR (64-bit) | `extr64_equiv` | `extr64_equiv_default` |
 | CLZ (64) | `clz64_equiv` (via `loop_search`, `HighestSetBit_eq`, `search_clz`) | `clz64_equiv_default` |
 | RBIT (64) | `rbit64_equiv` (via `loop_rbit`) | `rbit64_equiv_default` |
 Relation: `ArmSailRel`, `ArmSailRel_functional`; witness `rel_default_t₀`.
-Not yet: 32-bit variants, EXTR, UDIV/SDIV (real-number issue; route (b)), loads/stores, BR (route (b)).
+Not yet: 32-bit variants, UDIV/SDIV (real-number issue; route (b)), loads/stores, BR (route (b)).
 
 ## sail-arm with `-lean-real-numbers` + Mathlib: V8Base fails to elaborate
 After the two template fixes, `Armv9/V8Base.lean` fails with >100 errors like
