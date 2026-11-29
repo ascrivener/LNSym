@@ -1,0 +1,22 @@
+name: PVMLemmas (kernel-only lemmas + axiom check)
+
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  pvmlemmas:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: leanprover/lean-action@v1
+      with:
+        auto-config: false
+        use-mathlib-cache: false
+        use-github-cache: true
+    - name: Build PVMLemmas
+      run: lake build PVMLemmas
+    - name: Axiom check (propext, Classical.choice, Quot.sound only)
+      run: ./scripts/pvmlemmas-axiom-check.sh

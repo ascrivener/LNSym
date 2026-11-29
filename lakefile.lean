@@ -67,3 +67,6 @@ lean_exe «lnsym» where
 -- to the same toolchain as LNSym until that lands upstream.
 require ELFSage from git "https://github.com/shigoel/ELFSage.git" @ "lean-v4.35.0"
 require «doc-gen4» from git "https://github.com/leanprover/doc-gen4" @ "v4.35.0"
+
+-- PVM-recompiler fork: kernel-only lemmas shared by the recompiler proofs (depends only on `Arm`).
+lean_lib «PVMLemmas» where
