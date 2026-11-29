@@ -65,6 +65,13 @@ Lean (`lakefile.lean.scratch` shows the scratchpad layout).
 - `Arm/Insts/DPR/Data_processing_two_source.lean`: UDIV, SDIV (32/64), via core `BitVec.udiv` / `BitVec.sdiv`
   (x / 0 = 0; round toward zero; INT_MIN / -1 = INT_MIN — checked by `decide`).
 - `Arm/Insts/BR/Uncond_branch_reg.lean`: BR Xn (alongside RET).
+- New class `BranchInst.Test_branch` (`Arm/Decode/BR.lean`, `Arm/Insts/BR/Test_branch.lean`): TBZ, TBNZ
+  (W and X forms). Checked by the sail-arm differential test (`PVMDiff.randBranch`); not in `BR.rand`,
+  since the hardware harness runs one instruction in line and a taken branch would skip its epilogue.
+- New class `DataProcRegInst.Conditional_compare` (`Arm/Decode/DPR.lean`,
+  `Arm/Insts/DPR/Conditional_compare.lean`): CCMN, CCMP, 32/64-bit, register and immediate forms.
+  In `DPR.rand`, so checked by both the sail-arm differential test and the hardware co-simulation.
+- Kernel-only step lemmas for both: `PVMLemmas/TestCompare.lean`.
 - `Arm/Insts/LDST/Reg_imm.lean`: LDRH/STRH and LDRSB/LDRSH/LDRSW (unsigned-offset and post-indexed forms),
   via a separate `reg_imm_signed_load` so the existing paths are unchanged.
 - New class `LDSTInst.Reg_reg_offset` (`Arm/Decode/LDST.lean`, decoder in `Arm/Decode.lean`,
@@ -110,7 +117,8 @@ Not pursued further; UDIV/SDIV stay on the C-emulator route for now. A Mathlib-f
 ## Co-simulation on AArch64 hardware
 - `.github/workflows/cosim-arm64.yml` (ubuntu-24.04-arm; push to main, PRs, dispatch) builds `lnsym`
   and runs `lake exe lnsym --num-tests N` (default 200 per instruction class).
-- Fork additions: generators for MSUB (32/64), SMULH, UMULH (Ra = 31), UDIV, SDIV (32/64), CLZ, RBIT (32/64);
+- Fork additions: generators for MSUB (32/64), SMULH, UMULH (Ra = 31), UDIV, SDIV (32/64), CLZ, RBIT (32/64),
+  CCMN/CCMP (32/64, register and immediate);
   `Arm/Cosim.lean` `input_regState` now draws each GPR from `edge_values` with probability 1/2.
 - The harness simulates one register-only instruction; loads/stores and BR need a different harness
   (memory and PC), not yet written.

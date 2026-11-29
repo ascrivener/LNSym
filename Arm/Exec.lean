@@ -33,6 +33,8 @@ def exec_inst (ai : ArmInst) (s : ArmState) : ArmState :=
     BR.exec_cond_branch_imm i s
   | BR (BranchInst.Hints i) =>
     BR.exec_hints i s
+  | BR (BranchInst.Test_branch i) =>
+    BR.exec_test_branch i s
 
   | DPR (DataProcRegInst.Add_sub_carry i) =>
     DPR.exec_add_sub_carry i s
@@ -48,6 +50,8 @@ def exec_inst (ai : ArmInst) (s : ArmState) : ArmState :=
     DPR.exec_logical_shifted_reg i s
   | DPR (DataProcRegInst.Data_processing_three_source i) =>
     DPR.exec_data_processing_three_source i s
+  | DPR (DataProcRegInst.Conditional_compare i) =>
+    DPR.exec_conditional_compare i s
 
   | DPSFP (DataProcSFPInst.Advanced_simd_copy i) =>
     DPSFP.exec_advanced_simd_copy i s

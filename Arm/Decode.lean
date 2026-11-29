@@ -88,6 +88,8 @@ def decode_branch (i : BitVec 32) : Option ArmInst :=
   match_bv i with
   | [sf:1, 011010, op:1, imm19:19, Rt:5] =>
     BR (Compare_branch {sf, op, imm19, Rt})
+  | [b5:1, 011011, op:1, b40:5, imm14:14, Rt:5] =>
+    BR (Test_branch {b5, op, b40, imm14, Rt})
   | [op:1, 00101, imm26:26] =>
     BR (Uncond_branch_imm {op, imm26})
   | [1101011, opc:4, op2:5, op3:6, Rn:5, op4:5] =>
@@ -120,6 +122,8 @@ def decode_data_proc_reg (i : BitVec 32) : Option ArmInst :=
     DPR (Add_sub_shifted_reg {sf, op, S, shift, Rm, imm6, Rn, Rd})
   | [sf:1, op:1, S:1, 11010100, Rm:5, cond:4, op2:2, Rn:5, Rd:5] =>
     DPR (Conditional_select {sf, op, S, Rm, cond, op2, Rn, Rd})
+  | [sf:1, op:1, S:1, 11010010, Rm:5, cond:4, imm:1, o2:1, Rn:5, o3:1, nzcv:4] =>
+    DPR (Conditional_compare {sf, op, S, Rm, cond, imm, o2, Rn, o3, nzcv})
   | [sf:1, 1, S:1, 11010110, opcode2:5, opcode:6, Rn:5, Rd:5] =>
     DPR (Data_processing_one_source {sf, S, opcode2, opcode, Rn, Rd})
   | [sf:1, 0, S:1, 11010110, Rm:5, opcode:6, Rn:5, Rd:5] =>
@@ -454,6 +458,17 @@ example : decode_raw_inst 0xd65f03c0#32 =
           (ArmInst.BR (BranchInst.Uncond_branch_reg
                { opc := 0x2#4, op2 := 0x1f#5, op3 := 0x00#6,
                  Rn := 0x1e#5, op4 := 0x00#5 })) := rfl
+
+-- tbnz	w8, #6, ... (fork)
+example : decode_raw_inst 0x37300068#32 =
+          (ArmInst.BR (BranchInst.Test_branch
+               { b5 := 0#1, op := 1#1, b40 := 6#5, imm14 := 3#14, Rt := 8#5 })) := by decide
+
+-- ccmp	x8, x0, #0x0, eq (fork)
+example : decode_raw_inst 0xfa400100#32 =
+          (ArmInst.DPR (DataProcRegInst.Conditional_compare
+               { sf := 1#1, op := 1#1, S := 1#1, Rm := 0#5, cond := 0#4, imm := 0#1, o2 := 0#1,
+                 Rn := 8#5, o3 := 0#1, nzcv := 0#4 })) := by decide
 
 -- cbnz	x2, ...
 example : decode_raw_inst 0xb5ffc382#32 =

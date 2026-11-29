@@ -3,7 +3,7 @@ name: Co-simulation on AArch64 hardware (PVM-recompiler fork)
 # Runs LNSym's conformance testing (Arm/Cosim.lean): each random instruction is executed both on
 # the real CPU (Arm/Insts/Cosim/armsimulate) and in LNSym's model, and the GPRs, NZCV and SIMD
 # registers are compared. Covers register-only instructions, including the fork's MSUB, SMULH,
-# UMULH, UDIV, SDIV, CLZ and RBIT. Inputs are random, half of them drawn from edge values.
+# UMULH, UDIV, SDIV, CLZ, RBIT, CCMN and CCMP. Inputs are random, half of them drawn from edge values.
 # Upstream's harness simulates one register-only instruction. The `ldst` job (fork, PVMCosim/)
 # co-simulates GPR loads and stores, with unaligned and page-crossing addresses generated on
 # purpose, on Linux (4 KiB pages) and macOS (16 KiB pages).
