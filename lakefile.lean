@@ -70,3 +70,7 @@ require «doc-gen4» from git "https://github.com/leanprover/doc-gen4" @ "v4.35.
 
 -- PVM-recompiler fork: kernel-only lemmas shared by the recompiler proofs (depends only on `Arm`).
 lean_lib «PVMLemmas» where
+
+-- PVM-recompiler fork: differential tests against sail-arm's C emulator.
+lean_exe «pvmdiff» where
+  root := `PVMDiff.Main
