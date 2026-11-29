@@ -1,0 +1,65 @@
+name: Equivalence proofs vs sail-arm (PVM-recompiler fork)
+
+# Regenerates sail-arm's Lean model from pinned Sail / sail-arm commits (PVMEquiv/scripts/regen-sail-arm.sh,
+# which also applies the documented asl_Int patch), builds the equivalence library PVMEquiv/Equiv,
+# and checks that every theorem uses only propext, Classical.choice and Quot.sound.
+# Heavy (Sail build + ~600k generated Lean lines), so nightly and on demand only.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # nightly, 03:17 UTC
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  equiv:
+    name: Build PVMEquiv and check axioms
+    runs-on: ubuntu-latest      # 4 vCPU, 16 GB; measured peak ~12.4 GB (V8Base + SysregsAutogen)
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: pvm-recompiler
+
+    - uses: leanprover/lean-action@v1
+      with:
+        auto-config: false
+        use-mathlib-cache: false
+        use-github-cache: false
+
+    - name: System packages for Sail
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq opam libgmp-dev z3 pkg-config m4
+
+    - name: Cache Sail (opam switch)
+      uses: actions/cache@v4
+      with:
+        path: PVMEquiv/.regen/opam
+        key: sail-opam-${{ hashFiles('PVMEquiv/scripts/regen-sail-arm.sh') }}
+
+    - name: Cache generated sail-arm Lean and built oleans
+      id: lean-cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          PVMEquiv/sail-arm-lean
+          PVMEquiv/.lake
+        key: sail-arm-lean-${{ hashFiles('PVMEquiv/scripts/regen-sail-arm.sh', 'PVMEquiv/lakefile.lean', 'PVMEquiv/lean-toolchain') }}
+
+    - name: Regenerate sail-arm Lean (pinned, patched)
+      if: steps.lean-cache.outputs.cache-hit != 'true'
+      run: PVMEquiv/scripts/regen-sail-arm.sh
+
+    # Build the two largest generated modules one at a time to bound peak memory, then the rest.
+    - name: Build
+      working-directory: PVMEquiv
+      run: |
+        lake build Armv9.V8Base
+        lake build Armv9.SysregsAutogen
+        lake build Equiv
+
+    - name: Axiom check (all theorems in Equiv.*)
+      working-directory: PVMEquiv
+      run: scripts/axiom-check.sh

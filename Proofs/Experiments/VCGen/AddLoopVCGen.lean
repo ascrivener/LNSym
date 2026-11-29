@@ -84,10 +84,13 @@ theorem seg_guard_spec (s0 : ArmState) :
     | (simp only [assert, cut, loop_inv, loop_post, pre, read_pc, read_err, read_gpr] at *
        arm_vc_final)
   -- Left: invariant preservation around the body, and the loop exit.
+  -- v4.36: these VCs reach here less simplified than before (an unreachable PC case
+  -- survives, and `spec` / the Z-flag equivalence are no longer pre-normalised).
   all_goals first
-    | (simp only [spec]; ac_rfl)
-    | (simp only [zero_flag_of_cmp_zero, iff_self, true_and]
-       exact ⟨x0_sub_one_le (by simp_all) (by simp_all), acc_step _ _ _⟩)
+    | (unfold spec; exact BitVec.add_comm _ _)
+    | (rw [zero_flag_of_cmp_zero]
+       exact ⟨x0_sub_one_le (by simp_all) (by simp_all), Iff.rfl, acc_step _ _ _⟩)
+    | (split at * <;> simp_all [state_simp_rules])
 
 /-- From the entry to the loop guard, establishing `loop_inv`. -/
 theorem seg_entry_spec (s0 : ArmState) :
@@ -186,11 +189,13 @@ theorem seg_guard_total (s0 si : ArmState) :
     | (obtain ⟨rfl, _⟩ := ‹_ = si ∧ _›
        simp only [assert, cut, loop_inv, loop_post, pre, rank, read_pc, read_err, read_gpr] at *
        arm_vc_final)
+  -- v4.36: the VCs arrive split differently (see `seg_guard_spec`).
   all_goals first
-    | (simp only [spec]; ac_rfl)
-    | (simp only [zero_flag_of_cmp_zero, iff_self, true_and]
-       exact ⟨⟨x0_sub_one_le (by simp_all) (by simp_all), acc_step _ _ _⟩, rank_step (by simp_all)⟩)
-    | (simp only [spec]; exact ⟨by ac_rfl, by omega⟩)
+    | (unfold spec; exact BitVec.add_comm _ _)
+    | (rw [zero_flag_of_cmp_zero]
+       exact ⟨x0_sub_one_le (by simp_all) (by simp_all), Iff.rfl, acc_step _ _ _⟩)
+    | exact rank_step (by simp_all)
+    | (split at * <;> simp_all [state_simp_rules])
 
 theorem seg_after_total (s0 si : ArmState) :
     ⦃ fun s => s = si ∧ (pre s0 ∧ loop_post s0 s ∧ r StateField.PC s = 0x4005b8#64) ⦄

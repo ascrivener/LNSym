@@ -80,9 +80,25 @@ def collect [Monad m] (n : Nat) (f : m α) : m (List α) := do
     acc := acc ++ [inst]
   pure acc
 
-/-- Initialize a regState with random values. -/
+/-- Edge values mixed into the random inputs (fork): zero, ±1, ±2, the 32- and 64-bit signed
+    extremes and their neighbours, and the 32/64-bit all-ones patterns. -/
+def edge_values : List (BitVec 64) :=
+  [0#64, 1#64, 2#64, -1#64, -2#64,
+   0x7FFFFFFFFFFFFFFF#64, 0x8000000000000000#64, 0x8000000000000001#64,
+   0x000000007FFFFFFF#64, 0x0000000080000000#64, 0x00000000FFFFFFFF#64,
+   0xFFFFFFFF80000000#64, 0x0000000100000000#64]
+
+/-- A random 64-bit value: with probability 1/2 one of `edge_values`, else uniform. (fork) -/
+def rand_operand : IO (BitVec 64) := do
+  let coin ← IO.rand 0 1
+  if coin == 0 then
+    let i ← IO.rand 0 (edge_values.length - 1)
+    pure edge_values[i]!
+  else BitVec.rand 64
+
+/-- Initialize a regState with random values (GPRs biased towards edge values; fork). -/
 def input_regState (inst : BitVec 32) : IO regState := do
-  let gpr  ← collect (m := IO) 31 (BitVec.rand 64)
+  let gpr  ← collect (m := IO) 31 rand_operand
   let nzcv ← BitVec.rand 4
   let sfp  ← collect (m := IO) 64 (BitVec.rand 64)
   pure { inst, gpr, nzcv, sfp }

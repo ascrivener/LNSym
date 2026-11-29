@@ -5,6 +5,7 @@ Author(s): Shilpi Goel, Yan Peng
 -/
 -- LDR/STR (immediate, post-indexed and unsigned offset, GPR and SIMD&FP)
 -- LDRB/STRB (immediate, post-indexed and unsigned offset, GPR)
+-- LDRH/STRH, LDRSB/LDRSH/LDRSW (same forms, GPR; PVM-recompiler fork)
 
 import Arm.Decode
 import Arm.Insts.Common
@@ -59,6 +60,31 @@ def reg_imm_operation (inst_str : String) (op : BitVec 1)
     else
       s
 
+/-- Sign-extending GPR loads LDRSB / LDRSH / LDRSW: load `datasize` bits from `Rn (+ offset)` and
+    sign-extend to `regsize` (64 for opc = 10, 32 for opc = 11, then zero-extended into Xt by
+    `write_gpr_zr`). Same address, alignment and write-back handling as `reg_imm_operation`.
+    (PVM-recompiler fork.) -/
+@[state_simp_rules]
+def reg_imm_signed_load (inst_str : String)
+  (wback : Bool) (postindex : Bool)
+  (datasize : Nat) (regsize : Nat) (Rn : BitVec 5)
+  (Rt : BitVec 5) (offset : BitVec 64) (s : ArmState)
+  (H : 8 ∣ datasize) : ArmState :=
+  let address := read_gpr 64 Rn s
+  if Rn = 31#5 ∧ ¬(CheckSPAlignment s) then
+      write_err (StateError.Fault s!"[Inst: {inst_str}] SP {address} is not aligned!") s
+  else
+    let address := if postindex then address else address + offset
+    have h : datasize / 8 * 8 = datasize := by
+      exact Nat.div_mul_cancel H
+    let data := BitVec.cast h (read_mem_bytes (datasize / 8) address s)
+    let s := write_gpr_zr regsize Rt (signExtend regsize data) s
+    if wback then
+      let address := if postindex then address + offset else address
+      write_gpr 64 Rn address s
+    else
+      s
+
 @[state_simp_rules]
 def reg_imm_constrain_unpredictable (wback : Bool) (SIMD? : Bool) (Rn : BitVec 5)
   (Rt : BitVec 5) : Bool :=
@@ -69,6 +95,13 @@ def supported_reg_imm (size : BitVec 2) (opc : BitVec 2) (SIMD? : Bool) : Bool :
   match size, opc, SIMD? with
   | 0b00#2, 0b00#2, false => true -- STRB, 32-bit, GPR
   | 0b00#2, 0b01#2, false => true -- LDRB, 32-bit, GPR
+  | 0b01#2, 0b00#2, false => true -- STRH, 32-bit, GPR (fork)
+  | 0b01#2, 0b01#2, false => true -- LDRH, 32-bit, GPR (fork)
+  | 0b00#2, 0b10#2, false => true -- LDRSB, 64-bit, GPR (fork)
+  | 0b00#2, 0b11#2, false => true -- LDRSB, 32-bit, GPR (fork)
+  | 0b01#2, 0b10#2, false => true -- LDRSH, 64-bit, GPR (fork)
+  | 0b01#2, 0b11#2, false => true -- LDRSH, 32-bit, GPR (fork)
+  | 0b10#2, 0b10#2, false => true -- LDRSW, 64-bit, GPR (fork)
   | 0b10#2, 0b00#2, false => true -- STR, 32-bit, GPR
   | 0b10#2, 0b01#2, false => true -- LDR, 32-bit, GPR
   | 0b11#2, 0b00#2, false => true -- STR, 64-bit, GPR
@@ -106,7 +139,13 @@ def exec_reg_imm_common
     have H : 8 ∣ datasize := by
       simp_all! only [Nat.shiftLeft_eq, Nat.dvd_mul_right, datasize]
     -- State Updates
-    let s' := reg_imm_operation inst_str
+    let s' :=
+      if ¬inst.SIMD? ∧ lsb inst.opc 1 = 1#1 then
+        -- sign-extending loads (fork): opc = 10 → 64-bit, opc = 11 → 32-bit
+        reg_imm_signed_load inst_str inst.wback inst.postindex datasize
+          (if lsb inst.opc 0 = 0#1 then 64 else 32) inst.Rn inst.Rt offset s (H)
+      else
+        reg_imm_operation inst_str
               (lsb inst.opc 0) inst.wback inst.postindex
               inst.SIMD? datasize regsize inst.Rn inst.Rt offset s (H)
     let s' := write_pc ((read_pc s) + 4#64) s'

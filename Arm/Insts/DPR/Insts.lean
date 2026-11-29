@@ -19,6 +19,8 @@ def DPR.rand : List (Cosim.CosimM (Option (BitVec 32))) :=
    DPR.Add_sub_shifted_reg_cls.rand,
    DPR.Conditional_select_cls.rand,
    DPR.Data_processing_one_source_cls.rand,
-   DPR.Logical_shifted_reg_cls.rand] ++
+   DPR.Logical_shifted_reg_cls.rand,
+   DPR.Data_processing_one_source_cls.clz_rbit.rand 0b000100#6,  -- CLZ (fork)
+   DPR.Data_processing_one_source_cls.clz_rbit.rand 0b000000#6] ++ -- RBIT (fork)
   DPR.Data_processing_two_source_cls.rand ++
   DPR.Data_processing_three_source_cls.rand

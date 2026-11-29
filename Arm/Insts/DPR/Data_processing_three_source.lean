@@ -29,6 +29,34 @@ def exec_data_processing_madd
   let s := write_pc ((read_pc s) + 4#64) s
   s
 
+/-- MSUB (32-, 64-bit): `Rd = Ra - Rn * Rm`. (PVM-recompiler fork.) -/
+@[state_simp_rules]
+def exec_data_processing_msub
+  (inst : Data_processing_three_source_cls) (s : ArmState) : ArmState :=
+  let destsize := 32 <<< inst.sf.toNat
+  let operand1 := read_gpr_zr destsize inst.Rn s
+  let operand2 := read_gpr_zr destsize inst.Rm s
+  let operand3 := read_gpr_zr destsize inst.Ra s
+  let result := operand3 - (operand1 * operand2)
+  -- State Update
+  let s := write_gpr_zr destsize inst.Rd result s
+  let s := write_pc ((read_pc s) + 4#64) s
+  s
+
+/-- SMULH / UMULH (64-bit): `Rd = (Int(Rn) * Int(Rm))<127:64>`, signed or unsigned. The `Ra` field
+    is ignored, as in Arm's pseudocode. (PVM-recompiler fork.) -/
+@[state_simp_rules]
+def exec_data_processing_mulh (unsigned : Bool)
+  (inst : Data_processing_three_source_cls) (s : ArmState) : ArmState :=
+  let operand1 := read_gpr_zr 64 inst.Rn s
+  let operand2 := read_gpr_zr 64 inst.Rm s
+  let ext := fun (x : BitVec 64) => if unsigned then x.zeroExtend 128 else x.signExtend 128
+  let result : BitVec 64 := (ext operand1 * ext operand2).extractLsb' 64 64
+  -- State Update
+  let s := write_gpr_zr 64 inst.Rd result s
+  let s := write_pc ((read_pc s) + 4#64) s
+  s
+
 @[state_simp_rules]
 def exec_data_processing_three_source
   (inst : Data_processing_three_source_cls) (s : ArmState) : ArmState :=
@@ -44,7 +72,7 @@ def exec_data_processing_three_source
     | _, 0b11#2, _, _
       => (true, false) -- Unallocated
     | 0b0#1, 0b00#2, 0b000#3, 0b0#1 => (false, false) -- MADD (32-bit)
-    | 0b0#1, 0b00#2, 0b000#3, 0b1#1 => (false, true)  -- MSUB (32-bit)
+    | 0b0#1, 0b00#2, 0b000#3, 0b1#1 => (false, false) -- MSUB (32-bit)
     | 0b0#1, 0b00#2, 0b001#3, 0b0#1
     | 0b0#1, 0b00#2, 0b001#3, 0b1#1
     | 0b0#1, 0b00#2, 0b010#3, 0b0#1
@@ -53,13 +81,13 @@ def exec_data_processing_three_source
     | 0b0#1, 0b00#2, 0b110#3, 0b0#1
       => (true, false) -- Unallocated
     | 0b1#1, 0b00#2, 0b000#3, 0b0#1 => (false, false) -- MADD (64-bit)
-    | 0b1#1, 0b00#2, 0b000#3, 0b1#1 => (false, true)  -- MSUB (64-bit)
+    | 0b1#1, 0b00#2, 0b000#3, 0b1#1 => (false, false) -- MSUB (64-bit)
     | 0b1#1, 0b00#2, 0b001#3, 0b0#1 => (false, true)  -- SMADDL
     | 0b1#1, 0b00#2, 0b001#3, 0b1#1 => (false, true)  -- SMSUBL
-    | 0b1#1, 0b00#2, 0b010#3, 0b0#1 => (false, true)  -- SMULH
+    | 0b1#1, 0b00#2, 0b010#3, 0b0#1 => (false, false) -- SMULH
     | 0b1#1, 0b00#2, 0b101#3, 0b0#1 => (false, true)  -- UMADDL
     | 0b1#1, 0b00#2, 0b101#3, 0b1#1 => (false, true)  -- UMSUBL
-    | 0b1#1, 0b00#2, 0b110#3, 0b0#1 => (false, true)  -- UMULH
+    | 0b1#1, 0b00#2, 0b110#3, 0b0#1 => (false, false) -- UMULH
     | _, _, _, _ => (true, false)
   if illegal then
     write_err (StateError.Illegal s!"Illegal {inst} encountered!") s
@@ -69,6 +97,10 @@ def exec_data_processing_three_source
     match inst.sf, inst.op54, inst.op31, inst.o0 with
     | 0b0#1, 0b00#2, 0b000#3, 0b0#1 => exec_data_processing_madd inst s -- MADD (32-bit)
     | 0b1#1, 0b00#2, 0b000#3, 0b0#1 => exec_data_processing_madd inst s -- MADD (64-bit)
+    | 0b0#1, 0b00#2, 0b000#3, 0b1#1 => exec_data_processing_msub inst s -- MSUB (32-bit)
+    | 0b1#1, 0b00#2, 0b000#3, 0b1#1 => exec_data_processing_msub inst s -- MSUB (64-bit)
+    | 0b1#1, 0b00#2, 0b010#3, 0b0#1 => exec_data_processing_mulh false inst s -- SMULH
+    | 0b1#1, 0b00#2, 0b110#3, 0b0#1 => exec_data_processing_mulh true inst s  -- UMULH
     | _, _, _, _ => write_err (StateError.Unimplemented s!"Unsupported {inst} encountered!") s
 
 ----------------------------------------------------------------------
@@ -88,10 +120,23 @@ def Data_processing_three_source_cls.shift.rand
     }
   pure (some inst.toBitVec32)
 
+/-- SMULH/UMULH: the `Ra` field must be 0b11111 (should-be-one bits). (fork) -/
+def Data_processing_three_source_cls.mulh.rand
+  (op31 : BitVec 3) : Cosim.CosimM (Option (BitVec 32)) := do
+  let inst : Data_processing_three_source_cls :=
+    { sf := 1#1, op54 := 0b00#2, op31 := op31,
+      Rm := ← GPRIndex.rand, o0 := 0#1, Ra := 31#5,
+      Rn := ← GPRIndex.rand, Rd := ← GPRIndex.rand }
+  pure (some inst.toBitVec32)
+
 /-- Generate random instructions of Data_processing_three_source_cls class. -/
 def Data_processing_three_source_cls.rand : List (Cosim.CosimM (Option (BitVec 32))) :=
   [ Data_processing_three_source_cls.shift.rand 0b0#1 0b00#2 0b000#3 0b0#1, -- MADD (32-bit)
     Data_processing_three_source_cls.shift.rand 0b1#1 0b00#2 0b000#3 0b0#1, -- MADD (64-bit)
+    Data_processing_three_source_cls.shift.rand 0b0#1 0b00#2 0b000#3 0b1#1, -- MSUB (32-bit, fork)
+    Data_processing_three_source_cls.shift.rand 0b1#1 0b00#2 0b000#3 0b1#1, -- MSUB (64-bit, fork)
+    Data_processing_three_source_cls.mulh.rand 0b010#3,                      -- SMULH (fork)
+    Data_processing_three_source_cls.mulh.rand 0b110#3                       -- UMULH (fork)
   ]
 
 end DPR
