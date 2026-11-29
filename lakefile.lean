@@ -74,3 +74,7 @@ lean_lib «PVMLemmas» where
 -- PVM-recompiler fork: differential tests against sail-arm's C emulator.
 lean_exe «pvmdiff» where
   root := `PVMDiff.Main
+
+-- PVM-recompiler fork: load/store co-simulation on AArch64 hardware (PVMCosim/).
+lean_exe «pvmldst» where
+  root := `PVMCosim.Main

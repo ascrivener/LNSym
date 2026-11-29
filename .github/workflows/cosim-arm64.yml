@@ -4,7 +4,9 @@ name: Co-simulation on AArch64 hardware (PVM-recompiler fork)
 # the real CPU (Arm/Insts/Cosim/armsimulate) and in LNSym's model, and the GPRs, NZCV and SIMD
 # registers are compared. Covers register-only instructions, including the fork's MSUB, SMULH,
 # UMULH, UDIV, SDIV, CLZ and RBIT. Inputs are random, half of them drawn from edge values.
-# Loads/stores and BR are not covered by this harness (it simulates one register-only instruction).
+# Upstream's harness simulates one register-only instruction. The `ldst` job (fork, PVMCosim/)
+# co-simulates GPR loads and stores, with unaligned and page-crossing addresses generated on
+# purpose, on Linux (4 KiB pages) and macOS (16 KiB pages).
 
 on:
   push:
@@ -15,6 +17,9 @@ on:
       num_tests:
         description: "Random tests per instruction class"
         default: "200"
+      num_ldst_tests:
+        description: "Random load/store tests per platform"
+        default: "2000"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -40,3 +45,41 @@ jobs:
 
     - name: Run conformance testing
       run: lake exe lnsym --num-tests "${{ github.event.inputs.num_tests || '200' }}"
+
+  ldst:
+    name: Load/store cosim (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: leanprover/lean-action@v1
+      with:
+        auto-config: false
+        use-mathlib-cache: false
+        use-github-cache: true
+
+    - name: Build pvmldst
+      run: lake build pvmldst
+
+    - name: Generate tests
+      run: .lake/build/bin/pvmldst gen "${{ github.event.inputs.num_ldst_tests || '2000' }}" ldst-run
+
+    - name: Run on hardware
+      run: |
+        cc -O1 PVMCosim/ldst_driver.c ldst-run/tests.S -o ldst-run/ldst
+        ldst-run/ldst ldst-run/inputs.txt > ldst-run/machine.txt
+
+    - name: Compare with LNSym
+      shell: bash   # -eo pipefail, so a mismatch fails the step through `tee`
+      run: .lake/build/bin/pvmldst check ldst-run | tee ldst-run/check.txt
+
+    - name: Upload tests and results on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ldst-run-${{ matrix.os }}
+        path: ldst-run/
