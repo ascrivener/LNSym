@@ -81,6 +81,7 @@ jobs:
       run: pvmdiff-c/armv9 -b 0x90000000,pvmdiff-run/tests.bin > pvmdiff-run/sail.txt
 
     - name: Compare
+      shell: bash   # -eo pipefail, so a mismatch fails the step through `tee`
       run: |
         python3 scripts/pvmdiff-compare.py pvmdiff-run/lnsym.txt pvmdiff-run/sail.txt \
           pvmdiff-run/lnsym.txt.insts | tee pvmdiff-run/compare.txt
